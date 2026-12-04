@@ -157,3 +157,7 @@ From the root directory, run this script:
 ```bash
 ./scripts/run_unit_tests.sh --coverage
 ```
+
+## Hardware Tests
+
+[`test/hardware`](test/hardware) has tests that run the library on a Swan and Notecard, built with note-arduino, with Zephyr (using note-c directly and using note-zephyr) and bare-metal with note-c. See [its README](test/hardware/README.md) for the hardware, software and steps.
