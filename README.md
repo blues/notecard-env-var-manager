@@ -107,14 +107,22 @@ if (ret != NEVM_SUCCESS) {
 
 ### Fetching only when something has changed
 
-`NotecardEnvVarManager_fetchIfModified` takes the same arguments as `NotecardEnvVarManager_fetch`, but first asks the Notecard (with an [`env.modified`](https://dev.blues.io/api-reference/notecard-api/env-requests/latest/#env-modified) request) when any environment variable last changed. If nothing has changed since this manager's last successful `NotecardEnvVarManager_fetchIfModified`, it returns `NEVM_SUCCESS` without fetching or calling the callback. The first call always fetches.
+`NotecardEnvVarManager_fetchIfModified` takes the same arguments as `NotecardEnvVarManager_fetch`, plus an optional `bool *fetched`, but first asks the Notecard (with an [`env.modified`](https://dev.blues.io/api-reference/notecard-api/env-requests/latest/#env-modified) request) when any environment variable last changed. If nothing has changed since this manager's last successful `NotecardEnvVarManager_fetchIfModified`, it returns `NEVM_SUCCESS` without fetching or calling the callback. The first call always fetches.
+
+`fetched` tells you which happened. It's set to `true` only when the call fetched and the fetch succeeded, so the callback received the current values, and to `false` otherwise. Pass `NULL` if you don't need it.
+
+The callback isn't called for a variable that isn't set, so to have a variable that's removed go back to its default, start from the defaults before each call and keep the result only when `fetched` is `true`. In the example below, the callback writes to `pending`, the context pointer it was given:
 
 ```c
 // Call periodically. The callback only runs after a change, and then only
 // for the requested variables that exist.
-int ret = NotecardEnvVarManager_fetchIfModified(manager, vars, numVars);
+pending = defaults;
+bool fetched = false;
+int ret = NotecardEnvVarManager_fetchIfModified(manager, vars, numVars, &fetched);
 if (ret != NEVM_SUCCESS) {
-    // Handle failure.
+    // Handle failure. The current settings are unchanged.
+} else if (fetched) {
+    settings = pending;
 }
 ```
 
