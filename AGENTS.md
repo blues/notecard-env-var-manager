@@ -117,13 +117,23 @@ Each fetch is one `env.get` request. Fetch at startup, and after that:
   request with `"mode": "arm,env"`, and when the pin goes high, fetch and
   re-arm. This lets a sleeping host wake only for a change.
 
-`NotecardEnvVarManager_fetchIfModified()` takes the same arguments as
-`NotecardEnvVarManager_fetch()`, but first asks Notecard with `env.modified`
-and skips the fetch if no variable has changed since its last successful call.
-It returns `NEVM_SUCCESS` both when it skips and when it fetches, so don't
-start from the defaults before it: a skipped call would reset every setting.
-With `fetchIfModified()`, a variable removed in Notehub keeps its last value.
-Use `NotecardEnvVarManager_fetch()` with defaults, as above, when that matters.
+To poll cheaply on a timer, use `NotecardEnvVarManager_fetchIfModified()`.
+It first asks Notecard with `env.modified` and skips the fetch if no variable
+has changed since its last successful call. It returns `NEVM_SUCCESS` whether
+or not it fetched, so keep the result only when its `fetched` argument comes
+back `true`:
+
+```c
+void settingsRefreshIfModified(void)
+{
+    fetched = defaultSettings;
+    bool didFetch = false;
+    if (NotecardEnvVarManager_fetchIfModified(envVarManager, envVars,
+            NUM_ENV_VARS, &didFetch) == NEVM_SUCCESS && didFetch) {
+        settings = fetched;
+    }
+}
+```
 
 ## Don't
 
@@ -134,6 +144,8 @@ Use `NotecardEnvVarManager_fetch()` with defaults, as above, when that matters.
 - Don't pass `0` or `NULL` entries in the names array. Use `NEVM_ENV_VAR_ALL`
   to fetch everything.
 - Don't fetch on every pass through the main loop.
+- Don't treat `NEVM_SUCCESS` from `fetchIfModified()` as "fetched". Check its
+  `fetched` argument, or a skipped call resets settings to their defaults.
 - Don't use `env.set`; it is deprecated. Set environment variables in Notehub,
   or send `env.default` with note-c to give one a default value.
 - On Notecard for LoRa, Notecard for Skylo in NTN mode, or a Notecard paired

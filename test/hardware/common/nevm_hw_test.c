@@ -237,7 +237,8 @@ static void cloudTest(void)
 
     NotecardEnvVarManager_setEnvVarCb(man, recordCb, &ctxA);
     resetCalls();
-    int r = NotecardEnvVarManager_fetchIfModified(man, cloud, 1);
+    bool fetched = false;
+    int r = NotecardEnvVarManager_fetchIfModified(man, cloud, 1, &fetched);
     copyStr(before, valueOf(VAR_CLOUD) != NULL ? valueOf(VAR_CLOUD) : "");
     check(r == NEVM_SUCCESS, "fetchIfModified reads the cloud variable's current value");
 
@@ -253,9 +254,9 @@ static void cloudTest(void)
         NoteDelayMs(CLOUD_POLL_MS);
 
         resetCalls();
-        r = NotecardEnvVarManager_fetchIfModified(man, cloud, 1);
+        r = NotecardEnvVarManager_fetchIfModified(man, cloud, 1, &fetched);
         ++polls;
-        if (r == NEVM_SUCCESS && numCalls == 0) {
+        if (r == NEVM_SUCCESS && !fetched) {
             ++skipped;
         }
         const char *v = valueOf(VAR_CLOUD);
@@ -275,8 +276,8 @@ static void cloudTest(void)
     check(got, "fetchIfModified picks up a change made in Notehub");
 
     resetCalls();
-    r = NotecardEnvVarManager_fetchIfModified(man, cloud, 1);
-    check(r == NEVM_SUCCESS && numCalls == 0,
+    r = NotecardEnvVarManager_fetchIfModified(man, cloud, 1, &fetched);
+    check(r == NEVM_SUCCESS && !fetched && numCalls == 0,
           "fetchIfModified skips again after delivering the Notehub change");
 }
 
@@ -286,6 +287,7 @@ int nevm_hw_test_run(const char *platform, nevmHwLogFn log)
     static const char *missingOnly[] = {VAR_MISSING};
     static const char *nullEntry[] = {VAR_A, NULL};
     const size_t numNamed = sizeof(named) / sizeof(named[0]);
+    bool fetched = false;
     int r;
 
     logFn = log;
@@ -317,12 +319,13 @@ int nevm_hw_test_run(const char *platform, nevmHwLogFn log)
     // No callback set yet.
     check(NotecardEnvVarManager_fetch(man, named, numNamed) == NEVM_SUCCESS,
           "fetch with no callback succeeds");
-    check(NotecardEnvVarManager_fetchIfModified(man, named, numNamed) == NEVM_SUCCESS,
-          "fetchIfModified with no callback succeeds");
+    fetched = true;
+    check(NotecardEnvVarManager_fetchIfModified(man, named, numNamed, &fetched) == NEVM_SUCCESS &&
+          !fetched, "fetchIfModified with no callback succeeds without fetching");
 
     // Argument checks.
     check(NotecardEnvVarManager_fetch(NULL, named, numNamed) == NEVM_FAILURE &&
-          NotecardEnvVarManager_fetchIfModified(NULL, named, numNamed) == NEVM_FAILURE &&
+          NotecardEnvVarManager_fetchIfModified(NULL, named, numNamed, NULL) == NEVM_FAILURE &&
           NotecardEnvVarManager_setEnvVarCb(NULL, recordCb, NULL) == NEVM_FAILURE,
           "a NULL manager is rejected");
     check(NotecardEnvVarManager_setEnvVarCb(man, recordCb, &ctxA) == NEVM_SUCCESS,
@@ -330,7 +333,7 @@ int nevm_hw_test_run(const char *platform, nevmHwLogFn log)
     check(NotecardEnvVarManager_fetch(man, NULL, numNamed) == NEVM_FAILURE &&
           NotecardEnvVarManager_fetch(man, named, 0) == NEVM_FAILURE &&
           NotecardEnvVarManager_fetch(man, nullEntry, 2) == NEVM_FAILURE &&
-          NotecardEnvVarManager_fetchIfModified(man, named, 0) == NEVM_FAILURE,
+          NotecardEnvVarManager_fetchIfModified(man, named, 0, NULL) == NEVM_FAILURE,
           "invalid vars arguments are rejected");
 
     // fetch.
@@ -355,13 +358,13 @@ int nevm_hw_test_run(const char *platform, nevmHwLogFn log)
 
     // fetchIfModified with local changes.
     resetCalls();
-    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed);
-    check(r == NEVM_SUCCESS && numCalls == 2,
+    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed, &fetched);
+    check(r == NEVM_SUCCESS && fetched && numCalls == 2,
           "fetchIfModified fetches on the first call");
 
     resetCalls();
-    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed);
-    check(r == NEVM_SUCCESS && numCalls == 0,
+    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed, &fetched);
+    check(r == NEVM_SUCCESS && !fetched && numCalls == 0,
           "fetchIfModified skips the fetch when nothing changed");
 
     // The modified time has one-second resolution.
@@ -370,37 +373,46 @@ int nevm_hw_test_run(const char *platform, nevmHwLogFn log)
     logRequest("env.modified after the change", "env.modified");
 
     resetCalls();
-    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed);
+    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed, &fetched);
     logCalls();
-    check(r == NEVM_SUCCESS && hasValue(VAR_A, "alpha2") && hasValue(VAR_B, "beta"),
-          "fetchIfModified fetches after a local change");
+    check(r == NEVM_SUCCESS && fetched && hasValue(VAR_A, "alpha2") &&
+          hasValue(VAR_B, "beta"), "fetchIfModified fetches after a local change");
 
     resetCalls();
-    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed);
-    check(r == NEVM_SUCCESS && numCalls == 0,
+    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed, &fetched);
+    check(r == NEVM_SUCCESS && !fetched && numCalls == 0,
           "fetchIfModified skips again once the change is delivered");
+
+    // A fetch that returns no variables still reports that it fetched, so a
+    // caller can tell it apart from a skipped call.
+    NoteDelayMs(1500);
+    bool changed = envDefault(VAR_A, "alpha3");
+    resetCalls();
+    r = NotecardEnvVarManager_fetchIfModified(man, missingOnly, 1, &fetched);
+    check(changed && r == NEVM_SUCCESS && fetched && numCalls == 0,
+          "fetchIfModified reports a fetch that returns no variables");
 
     // Callback changes.
     NotecardEnvVarManager_setEnvVarCb(man, recordCb, &ctxB);
     resetCalls();
-    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed);
-    check(r == NEVM_SUCCESS && numCalls == 2 && allCtx(&ctxB),
+    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed, &fetched);
+    check(r == NEVM_SUCCESS && fetched && numCalls == 2 && allCtx(&ctxB),
           "a new callback makes the next fetchIfModified fetch, with the new context");
 
     NotecardEnvVarManager_setEnvVarCb(man, replacingCb, &ctxA);
     resetCalls();
-    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed);
-    check(r == NEVM_SUCCESS && replacingCalls == 2 && replacementCalls == 0,
+    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed, &fetched);
+    check(r == NEVM_SUCCESS && fetched && replacingCalls == 2 && replacementCalls == 0,
           "a callback replaced during delivery still gets the rest of that fetch");
 
     resetCalls();
-    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed);
-    check(r == NEVM_SUCCESS && replacementCalls == 2 && allCtx(&ctxB),
+    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed, &fetched);
+    check(r == NEVM_SUCCESS && fetched && replacementCalls == 2 && allCtx(&ctxB),
           "the replacement callback gets the values on the next fetchIfModified");
 
     resetCalls();
-    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed);
-    check(r == NEVM_SUCCESS && numCalls == 0,
+    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed, &fetched);
+    check(r == NEVM_SUCCESS && !fetched && numCalls == 0,
           "fetchIfModified then skips again");
 
     NotecardEnvVarManager_setEnvVarCb(man, clearingCb, &ctxA);
@@ -410,8 +422,8 @@ int nevm_hw_test_run(const char *platform, nevmHwLogFn log)
           "a callback cleared during delivery still gets the rest of that fetch");
 
     resetCalls();
-    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed);
-    check(r == NEVM_SUCCESS && numCalls == 0,
+    r = NotecardEnvVarManager_fetchIfModified(man, named, numNamed, &fetched);
+    check(r == NEVM_SUCCESS && !fetched && numCalls == 0,
           "fetchIfModified does nothing once the callback is cleared");
 
     cloudTest();

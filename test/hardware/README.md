@@ -12,7 +12,7 @@ These tests run the library on a real Swan and Notecard, built four ways:
 Every target runs the same checks, in [`common/nevm_hw_test.c`](common/nevm_hw_test.c), against the Notecard:
 
 - `fetch` for named variables, a missing variable and `NEVM_ENV_VAR_ALL`, plus argument checks.
-- `fetchIfModified` skipping when nothing has changed and fetching after a change made with `env.default`.
+- `fetchIfModified` skipping when nothing has changed and fetching after a change made with `env.default`, and its `fetched` flag reporting which happened.
 - Setting, replacing and clearing the callback, including from inside the callback.
 - `fetchIfModified` picking up a change made in Notehub.
 
@@ -71,7 +71,7 @@ Without a token, the runner prints when to change the variable, and you change i
 Each check prints a `PASS` or `FAIL` line, and each target ends with a line like:
 
 ```none
-RESULT note-arduino 1.8.5 (note-c 2.5.6) pass=27 fail=0
+RESULT note-arduino 1.8.5 (note-c 2.5.6) pass=28 fail=0
 ```
 
 The firmware also prints the Notecard's `card.version`, `hub.get`, `card.time` and `env.modified` responses at the start, to help with debugging.
