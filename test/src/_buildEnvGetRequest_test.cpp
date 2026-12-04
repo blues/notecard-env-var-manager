@@ -73,6 +73,21 @@ TEST_CASE("_buildEnvGetRequest")
     SECTION("Errors") {
         SECTION("vars NULL and numVars is not NEVM_ENV_VAR_ALL") {
             CHECK(_buildEnvGetRequest(NULL, numVars) == NULL);
+            CHECK(NoteNewRequest_fake.call_count == 0);
+            JDelete(req);
+        }
+
+        SECTION("numVars is 0") {
+            CHECK(_buildEnvGetRequest(vars, 0) == NULL);
+            CHECK(NoteNewRequest_fake.call_count == 0);
+            JDelete(req);
+        }
+
+        SECTION("vars contains a NULL entry") {
+            const char *varsWithNull[] = {"var_a", NULL, "var_c"};
+
+            CHECK(_buildEnvGetRequest(varsWithNull, 3) == NULL);
+            CHECK(NoteNewRequest_fake.call_count == 0);
             JDelete(req);
         }
 
@@ -118,10 +133,9 @@ TEST_CASE("_buildEnvGetRequest")
             // Make sure all the variables are in the "names" array.
             J *names = JGetObjectItem(req, "names");
             REQUIRE(names != NULL);
-            J *name = NULL;
-            REQUIRE(JGetArraySize(names) == numVars);
+            REQUIRE(JGetArraySize(names) == (int)numVars);
             for (size_t i = 0; i < numVars; ++i) {
-                J *elem = JGetArrayItem(names, i);
+                J *elem = JGetArrayItem(names, (int)i);
                 REQUIRE(elem != NULL);
                 CHECK(strcmp(vars[i], elem->valuestring) == 0);
             }
