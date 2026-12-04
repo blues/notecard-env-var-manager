@@ -42,6 +42,7 @@ std::vector<std::string> sentReqTypes;
 // Raw responses to return, in order. An empty string returns NULL.
 std::deque<std::string> rsps;
 bool unexpectedReq;
+bool fetched;
 
 void userCb(const char *var, const char *val, void *ctx)
 {
@@ -94,6 +95,7 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
     sentReqTypes.clear();
     rsps.clear();
     unexpectedReq = false;
+    fetched = true;
 
     NoteSetFnDefault(malloc, free, NULL, NULL);
 
@@ -104,28 +106,31 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
 
     SECTION("Errors") {
         SECTION("NULL manager") {
-            CHECK(NotecardEnvVarManager_fetchIfModified(NULL, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(NULL, vars, numVars, &fetched) ==
                   NEVM_FAILURE);
+            CHECK(!fetched);
         }
 
         SECTION("Invalid arguments don't send a request") {
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, 0) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, 0, &fetched) ==
                   NEVM_FAILURE);
+            CHECK(!fetched);
             CHECK(NoteRequestResponse_fake.call_count == 0);
         }
 
         SECTION("NULL env.modified response") {
             rsps = {""};
 
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_FAILURE);
+            CHECK(!fetched);
             CHECK(sentReqTypes == std::vector<std::string> {"env.modified"});
         }
 
         SECTION("env.modified error") {
             rsps = {"{\"err\":\"an error\"}"};
 
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_FAILURE);
             CHECK(sentReqTypes == std::vector<std::string> {"env.modified"});
         }
@@ -135,10 +140,12 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
                     "{\"time\":100}", envGetRsp
                    };
 
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_FAILURE);
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(!fetched);
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
+            CHECK(fetched);
             CHECK(cbVals == std::vector<std::string> {"val_a"});
         }
     }
@@ -147,8 +154,9 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
         SECTION("NULL user callback") {
             CHECK(NotecardEnvVarManager_setEnvVarCb(man, NULL, NULL) ==
                   NEVM_SUCCESS);
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
+            CHECK(!fetched);
             CHECK(NoteRequestResponse_fake.call_count == 0);
         }
 
@@ -159,18 +167,21 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
                    };
 
             // First call: always fetches.
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
+            CHECK(fetched);
             CHECK(cbVals.size() == 1);
 
             // Unchanged: only env.modified is sent.
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
+            CHECK(!fetched);
             CHECK(cbVals.size() == 1);
 
             // Changed: fetches again.
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
+            CHECK(fetched);
             CHECK(cbVals.size() == 2);
 
             CHECK(sentReqTypes == std::vector<std::string> {
@@ -186,11 +197,11 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
                     "{\"time\":100}", envGetRsp
                    };
 
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
             CHECK(NotecardEnvVarManager_setEnvVarCb(man, userCb, &cbVals) ==
                   NEVM_SUCCESS);
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
             CHECK(cbVals.size() == 2);
             CHECK(rsps.empty());
@@ -207,12 +218,12 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
                     "{\"time\":100}", envGetRsp
                    };
 
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
             CHECK(cbVals.size() == 2);
             CHECK(replacementCbVals.empty());
 
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
             CHECK(replacementCbVals == std::vector<std::string> {"val_a"});
             CHECK(rsps.empty());
@@ -222,21 +233,45 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
             _forceImpreciseModifiedTime = true;
             rsps = {envGetRsp, envGetRsp};
 
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(fetched);
+            fetched = false;
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
+            CHECK(fetched);
             CHECK(cbVals.size() == 2);
             CHECK(sentReqTypes == std::vector<std::string> {"env.get", "env.get"});
+        }
+
+        SECTION("A fetch that returns no variables still counts as fetched") {
+            rsps = {"{\"time\":100}", "{\"body\":{}}"};
+
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
+                  NEVM_SUCCESS);
+            CHECK(fetched);
+            CHECK(cbVals.empty());
+            CHECK(rsps.empty());
+        }
+
+        SECTION("fetched may be NULL") {
+            rsps = {"{\"time\":100}", envGetRsp, "{\"time\":100}"};
+
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, NULL) ==
+                  NEVM_SUCCESS);
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, NULL) ==
+                  NEVM_SUCCESS);
+            CHECK(cbVals.size() == 1);
+            CHECK(rsps.empty());
         }
 
         SECTION("No modified time in response") {
             // A Notecard with no environment variables may not report a time.
             rsps = {"{}", "{}", "{}"};
 
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
-            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
                   NEVM_SUCCESS);
             CHECK(sentReqTypes == std::vector<std::string> {
                 "env.modified", "env.get", "env.modified"

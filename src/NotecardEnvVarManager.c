@@ -292,13 +292,19 @@ int NotecardEnvVarManager_fetch(NotecardEnvVarManager *man, const char **vars,
  * @param man     Pointer to a NotecardEnvVarManager object.
  * @param vars    See NotecardEnvVarManager_fetch.
  * @param numVars See NotecardEnvVarManager_fetch.
+ * @param fetched If not NULL, set to true if this call fetched and the fetch
+ *                succeeded, so the callback received the current values, and
+ *                to false otherwise, including when nothing had changed.
  *
  * @return NEVM_SUCCESS on success, including when nothing has changed, and
  *         NEVM_FAILURE on failure.
  */
 int NotecardEnvVarManager_fetchIfModified(NotecardEnvVarManager *man,
-        const char **vars, size_t numVars)
+        const char **vars, size_t numVars, bool *fetched)
 {
+    if (fetched != NULL) {
+        *fetched = false;
+    }
     if (man == NULL) {
         NOTE_C_LOG_ERROR("NULL manager.");
         return NEVM_FAILURE;
@@ -315,7 +321,11 @@ int NotecardEnvVarManager_fetchIfModified(NotecardEnvVarManager *man,
     if (!_modifiedTimeIsPrecise()) {
         NOTE_C_LOG_DEBUG("Modified time isn't exact with this note-c. "
                          "Fetching unconditionally.");
-        return NotecardEnvVarManager_fetch(man, vars, numVars);
+        const int ret = NotecardEnvVarManager_fetch(man, vars, numVars);
+        if (ret == NEVM_SUCCESS && fetched != NULL) {
+            *fetched = true;
+        }
+        return ret;
     }
 
     // Read the modified time before fetching, so a change that lands during
@@ -338,11 +348,16 @@ int NotecardEnvVarManager_fetchIfModified(NotecardEnvVarManager *man,
 
     const unsigned int cbGeneration = man->cbGeneration;
     int ret = _sendEnvGetRequest(man, req);
-    // If the callback set a new callback during delivery, leave the time
-    // invalid so the new one gets the values on the next call.
-    if (ret == NEVM_SUCCESS && man->cbGeneration == cbGeneration) {
-        man->modifiedTime = modifiedTime;
-        man->modifiedTimeValid = true;
+    if (ret == NEVM_SUCCESS) {
+        if (fetched != NULL) {
+            *fetched = true;
+        }
+        // If the callback set a new callback during delivery, leave the time
+        // invalid so the new one gets the values on the next call.
+        if (man->cbGeneration == cbGeneration) {
+            man->modifiedTime = modifiedTime;
+            man->modifiedTimeValid = true;
+        }
     }
 
     return ret;
