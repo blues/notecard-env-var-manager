@@ -14,9 +14,40 @@
 struct NotecardEnvVarManager {
     envVarCb userCb;
     void *userCtx;
+    // Incremented by every setEnvVarCb call, so fetchIfModified can tell
+    // whether the callback changed while it was delivering values.
+    unsigned int cbGeneration;
     int64_t modifiedTime;
     bool modifiedTimeValid;
 };
+
+#ifdef NEVM_TEST
+// Lets the tests exercise the imprecise path whatever note-c they build with.
+bool _forceImpreciseModifiedTime = false;
+#endif
+
+/**
+ * Internal function reporting whether note-c reads integers exactly. Before
+ * note-c v2.2.1 (which added JINTEGER_MAX), integers were derived from the
+ * parsed floating-point value, and on MCUs where double is 32 bits (NOTE_FLOAT)
+ * that rounds epoch times to multiples of 128 seconds. fetchIfModified can't
+ * rely on the modified time in that case.
+ *
+ * @return true if integer values such as epoch times are exact.
+ */
+NEVM_STATIC bool _modifiedTimeIsPrecise(void)
+{
+#ifdef NEVM_TEST
+    if (_forceImpreciseModifiedTime) {
+        return false;
+    }
+#endif
+#if defined(JINTEGER_MAX) || !defined(NOTE_FLOAT)
+    return true;
+#else
+    return false;
+#endif
+}
 
 /**
  * Internal function to check the vars and numVars arguments to the fetch
@@ -112,6 +143,9 @@ NEVM_STATIC J *_buildEnvGetRequest(const char **vars, size_t numVars)
  * (possible when an env.template is in use) are converted to their JSON text
  * (e.g. "42", "23.5", "true"). Values of any other type are skipped.
  *
+ * Every value goes to the callback and context that were set when this
+ * function was called, even if the callback sets a new one.
+ *
  * @param man Pointer to a NotecardEnvVarManager object with a user callback.
  * @param req The env.get request. This function takes ownership of it.
  *
@@ -119,6 +153,9 @@ NEVM_STATIC J *_buildEnvGetRequest(const char **vars, size_t numVars)
  */
 NEVM_STATIC int _sendEnvGetRequest(NotecardEnvVarManager *man, J *req)
 {
+    const envVarCb userCb = man->userCb;
+    void * const userCtx = man->userCtx;
+
     J *rsp = NoteRequestResponse(req);
     if (rsp == NULL) {
         NOTE_C_LOG_ERROR("NULL response to env.get request.");
@@ -141,11 +178,11 @@ NEVM_STATIC int _sendEnvGetRequest(NotecardEnvVarManager *man, J *req)
                 const char *var = item->string;
                 const char *strVal = JGetStringValue(item);
                 if (strVal != NULL) {
-                    man->userCb(var, strVal, man->userCtx);
+                    userCb(var, strVal, userCtx);
                 } else if (JIsNumber(item) || JIsBool(item)) {
                     char *convertedVal = JPrintUnformatted(item);
                     if (convertedVal != NULL) {
-                        man->userCb(var, convertedVal, man->userCtx);
+                        userCb(var, convertedVal, userCtx);
                         NoteFree(convertedVal);
                     } else {
                         NOTE_C_LOG_ERROR("Out of memory.");
@@ -200,6 +237,9 @@ NEVM_STATIC int _getEnvModifiedTime(int64_t *modifiedTime)
  * Requested variables that don't exist are not passed to the callback. If none
  * of them exist, the callback isn't called and this function still succeeds.
  *
+ * The callback may call NotecardEnvVarManager_setEnvVarCb; the new callback is
+ * used from the next fetch. It must not free the manager.
+ *
  * @param man     Pointer to a NotecardEnvVarManager object.
  * @param vars    Pointer to an array of C-strings of variables to fetch. Must
  *                not contain NULL entries.
@@ -246,6 +286,9 @@ int NotecardEnvVarManager_fetch(NotecardEnvVarManager *man, const char **vars,
  * the same second as an earlier one, after that earlier one was fetched, isn't
  * seen until another change is made.
  *
+ * With note-c releases before v2.2.1 on MCUs where double is 32 bits, note-c
+ * can't read the modified time exactly, so this function always fetches.
+ *
  * @param man     Pointer to a NotecardEnvVarManager object.
  * @param vars    See NotecardEnvVarManager_fetch.
  * @param numVars See NotecardEnvVarManager_fetch.
@@ -269,6 +312,12 @@ int NotecardEnvVarManager_fetchIfModified(NotecardEnvVarManager *man,
         return NEVM_FAILURE;
     }
 
+    if (!_modifiedTimeIsPrecise()) {
+        NOTE_C_LOG_DEBUG("Modified time isn't exact with this note-c. "
+                         "Fetching unconditionally.");
+        return NotecardEnvVarManager_fetch(man, vars, numVars);
+    }
+
     // Read the modified time before fetching, so a change that lands during
     // the fetch is picked up by the next call rather than missed.
     int64_t modifiedTime = 0;
@@ -287,8 +336,11 @@ int NotecardEnvVarManager_fetchIfModified(NotecardEnvVarManager *man,
         return NEVM_FAILURE;
     }
 
+    const unsigned int cbGeneration = man->cbGeneration;
     int ret = _sendEnvGetRequest(man, req);
-    if (ret == NEVM_SUCCESS) {
+    // If the callback set a new callback during delivery, leave the time
+    // invalid so the new one gets the values on the next call.
+    if (ret == NEVM_SUCCESS && man->cbGeneration == cbGeneration) {
         man->modifiedTime = modifiedTime;
         man->modifiedTimeValid = true;
     }
@@ -348,6 +400,7 @@ int NotecardEnvVarManager_setEnvVarCb(NotecardEnvVarManager *man,
     man->userCb = userCb;
     man->userCtx = userCtx;
     // The new callback hasn't seen any values yet.
+    ++man->cbGeneration;
     man->modifiedTimeValid = false;
 
     return NEVM_SUCCESS;

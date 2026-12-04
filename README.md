@@ -91,6 +91,8 @@ If a requested environment variable doesn't exist, the Notecard doesn't return i
 
 The callback's `var` and `val` parameters are never NULL. Values are normally strings. If an [`env.template`](https://dev.blues.io/api-reference/notecard-api/env-requests/latest/#env-template) gives a variable a number or boolean type, its value is passed as JSON text, such as `"42"`, `"23.5"` or `"true"`. Values of any other type are skipped.
 
+The callback may call `NotecardEnvVarManager_setEnvVarCb`. The rest of the values from the current fetch still go to the callback that was set when the fetch started, and the new callback is used from the next fetch on. The callback must not free the manager.
+
 ### `NEVM_ENV_VAR_ALL`
 
 `NotecardEnvVarManager_fetch` supports a special value for the number of variables, `NEVM_ENV_VAR_ALL`. Using this value will cause ALL environment variables to be fetched from the Notecard (i.e. an `env.get` request with no `names` field will be made).
@@ -119,6 +121,8 @@ if (ret != NEVM_SUCCESS) {
 The check covers the whole environment: a change to any variable, including ones not in `vars`, causes a fetch. If you change `vars` between calls, call `NotecardEnvVarManager_fetch` once to pick up the new variables' values. Setting a new callback with `NotecardEnvVarManager_setEnvVarCb` makes the next call fetch.
 
 The Notecard reports the modified time in whole seconds, so a change made in the same second as an earlier one, after that earlier one was fetched, isn't seen until another change is made.
+
+With note-c releases older than v2.2.1, on platforms where `double` is only 32 bits (such as AVR), note-c can't read the modified time exactly. There, `NotecardEnvVarManager_fetchIfModified` behaves like `NotecardEnvVarManager_fetch` and always fetches.
 
 ## Examples
 

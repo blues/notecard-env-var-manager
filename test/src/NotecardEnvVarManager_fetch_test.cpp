@@ -59,6 +59,15 @@ void userCb(const char *var, const char *val, void *ctx)
     cbCalls.push_back({var, val, ctx});
 }
 
+NotecardEnvVarManager *managerUnderTest;
+
+// Clears the manager's callback the first time it's called.
+void clearingCb(const char *var, const char *val, void *ctx)
+{
+    userCb(var, val, ctx);
+    NotecardEnvVarManager_setEnvVarCb(managerUnderTest, NULL, NULL);
+}
+
 J *NoteRequestResponse_record(J *req)
 {
     char *reqStr = JPrintUnformatted(req);
@@ -193,6 +202,20 @@ TEST_CASE("NotecardEnvVarManager_fetch")
             CHECK(cbCalls[3].val == "false");
             CHECK(cbCalls[4].var == "str");
             CHECK(cbCalls[4].val == "s");
+        }
+
+        SECTION("Callback cleared during delivery") {
+            // The rest of this fetch's values still go to the original
+            // callback rather than to NULL.
+            managerUnderTest = man;
+            REQUIRE(NotecardEnvVarManager_setEnvVarCb(man, clearingCb,
+                    &userCtx) == NEVM_SUCCESS);
+            rsp = JParse("{\"body\":{\"var_a\":\"val_a\",\"var_b\":\"val_b\"}}");
+            REQUIRE(rsp != NULL);
+
+            CHECK(NotecardEnvVarManager_fetch(man, vars, numVars) ==
+                  NEVM_SUCCESS);
+            CHECK(cbCalls.size() == 2);
         }
     }
 

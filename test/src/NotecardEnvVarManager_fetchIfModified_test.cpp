@@ -23,6 +23,7 @@
 #include "note-c/note.h"
 
 #include "NotecardEnvVarManager.h"
+#include "test_static.h"
 
 DEFINE_FFF_GLOBALS
 FAKE_VALUE_FUNC(J *, NoteRequestResponse, J *)
@@ -49,6 +50,23 @@ void userCb(const char *var, const char *val, void *ctx)
     cbVals.push_back(val);
 }
 
+NotecardEnvVarManager *managerUnderTest;
+std::vector<std::string> replacementCbVals;
+
+void replacementCb(const char *var, const char *val, void *ctx)
+{
+    (void)var;
+    (void)ctx;
+    replacementCbVals.push_back(val);
+}
+
+// Replaces itself with replacementCb the first time it's called.
+void replacingCb(const char *var, const char *val, void *ctx)
+{
+    userCb(var, val, ctx);
+    NotecardEnvVarManager_setEnvVarCb(managerUnderTest, replacementCb, NULL);
+}
+
 J *NoteRequestResponse_scripted(J *req)
 {
     sentReqTypes.push_back(JGetString(req, "req"));
@@ -70,7 +88,9 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
 {
     RESET_FAKE(NoteRequestResponse);
     NoteRequestResponse_fake.custom_fake = NoteRequestResponse_scripted;
+    _forceImpreciseModifiedTime = false;
     cbVals.clear();
+    replacementCbVals.clear();
     sentReqTypes.clear();
     rsps.clear();
     unexpectedReq = false;
@@ -174,6 +194,40 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
                   NEVM_SUCCESS);
             CHECK(cbVals.size() == 2);
             CHECK(rsps.empty());
+        }
+
+        SECTION("Callback replaced during delivery") {
+            // replacingCb still gets this fetch's values, and replacementCb
+            // gets them on the next call even though nothing changed.
+            managerUnderTest = man;
+            REQUIRE(NotecardEnvVarManager_setEnvVarCb(man, replacingCb, NULL) ==
+                    NEVM_SUCCESS);
+            rsps = {"{\"time\":100}",
+                    "{\"body\":{\"var_a\":\"val_a\",\"var_b\":\"val_b\"}}",
+                    "{\"time\":100}", envGetRsp
+                   };
+
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+                  NEVM_SUCCESS);
+            CHECK(cbVals.size() == 2);
+            CHECK(replacementCbVals.empty());
+
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+                  NEVM_SUCCESS);
+            CHECK(replacementCbVals == std::vector<std::string> {"val_a"});
+            CHECK(rsps.empty());
+        }
+
+        SECTION("Always fetches when the modified time isn't exact") {
+            _forceImpreciseModifiedTime = true;
+            rsps = {envGetRsp, envGetRsp};
+
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+                  NEVM_SUCCESS);
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+                  NEVM_SUCCESS);
+            CHECK(cbVals.size() == 2);
+            CHECK(sentReqTypes == std::vector<std::string> {"env.get", "env.get"});
         }
 
         SECTION("No modified time in response") {

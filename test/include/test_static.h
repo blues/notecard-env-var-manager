@@ -13,6 +13,8 @@ extern "C" {
 #define NEVM_STATIC
 
 // Make these normally static functions externally visible if building tests.
+bool _modifiedTimeIsPrecise(void);
+extern bool _forceImpreciseModifiedTime;
 bool _validateFetchArgs(const char **vars, size_t numVars);
 J *_buildEnvGetRequest(const char **vars, size_t numVars);
 int _sendEnvGetRequest(NotecardEnvVarManager *man, J *req);
