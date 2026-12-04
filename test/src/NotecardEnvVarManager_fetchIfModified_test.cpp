@@ -265,6 +265,19 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
             CHECK(rsps.empty());
         }
 
+        SECTION("Imprecise modified time: a failed fetch isn't reported as fetched") {
+            _forceImpreciseModifiedTime = true;
+            rsps = {"{\"err\":\"an error\"}", envGetRsp};
+
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, &fetched) ==
+                  NEVM_FAILURE);
+            CHECK(!fetched);
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars, NULL) ==
+                  NEVM_SUCCESS);
+            CHECK(cbVals.size() == 1);
+            CHECK(rsps.empty());
+        }
+
         SECTION("No modified time in response") {
             // A Notecard with no environment variables may not report a time.
             rsps = {"{}", "{}", "{}"};
