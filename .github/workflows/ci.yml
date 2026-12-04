@@ -25,14 +25,16 @@ jobs:
         uses: actions/checkout@v7
       - name: Run unit tests
         uses: ./.github/actions/run_unit_tests
+      # lcov.info is written (as root) inside the Docker action, where the repo
+      # is mounted at /github/workspace. Coveralls runs on the host and needs
+      # repo-relative paths.
+      - name: Make coverage paths repo-relative
+        run: sudo sed -i 's|^SF:/github/workspace/|SF:|' ./build/coverage/lcov.info
       - name: Publish Test Coverage
         uses: coverallsapp/github-action@v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           file: ./build/coverage/lcov.info
-          # lcov.info is written inside the Docker action, where the repo is
-          # mounted at /github/workspace.
-          base-path: /github/workspace
   run_astyle:
     # Pinned rather than ubuntu-latest so the astyle version (and therefore the
     # formatting it enforces) doesn't change underneath us.
