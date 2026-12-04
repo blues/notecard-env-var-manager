@@ -35,10 +35,11 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           file: ./build/coverage/lcov.info
-  # The unit tests are pinned to an old note-c (see CMakeLists.txt), but users
-  # build against the latest release (e.g. via note-arduino). Make sure the
-  # library still compiles cleanly against it.
-  compile_latest_note_c:
+  # The unit tests are pinned to note-c v2.2.1 (see CMakeLists.txt), but users
+  # build against both newer releases (e.g. via note-arduino) and older ones
+  # (e.g. the Zephyr example's submodule). Make sure the library compiles
+  # cleanly against both ends.
+  compile_note_c_versions:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -51,6 +52,10 @@ jobs:
           git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" https://github.com/blues/note-c deps/note-c
       - name: Compile against latest note-c
         run: gcc -std=c99 -c -o /dev/null -Wall -Wextra -Wpedantic -Werror -isystem deps -Isrc src/NotecardEnvVarManager.c
+      - name: Compile against the Zephyr example's note-c
+        run: |
+          git submodule update --init non_arduino_examples/zephyr/note-c
+          gcc -std=c99 -c -o /dev/null -Wall -Wextra -Wpedantic -Werror -isystem non_arduino_examples/zephyr -Isrc src/NotecardEnvVarManager.c
   run_astyle:
     # Pinned rather than ubuntu-latest so the astyle version (and therefore the
     # formatting it enforces) doesn't change underneath us.

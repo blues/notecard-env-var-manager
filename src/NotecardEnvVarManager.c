@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <string.h>
 
 #include "note-c/note.h"
@@ -13,7 +14,7 @@
 struct NotecardEnvVarManager {
     envVarCb userCb;
     void *userCtx;
-    JINTEGER modifiedTime;
+    int64_t modifiedTime;
     bool modifiedTimeValid;
 };
 
@@ -152,7 +153,7 @@ NEVM_STATIC int _sendEnvGetRequest(NotecardEnvVarManager *man, J *req)
  *
  * @return NEVM_SUCCESS on success and NEVM_FAILURE on failure.
  */
-NEVM_STATIC int _getEnvModifiedTime(JINTEGER *modifiedTime)
+NEVM_STATIC int _getEnvModifiedTime(int64_t *modifiedTime)
 {
     J *rsp = NoteRequestResponse(NoteNewRequest("env.modified"));
     if (rsp == NULL) {
@@ -247,7 +248,7 @@ int NotecardEnvVarManager_fetchIfModified(NotecardEnvVarManager *man,
 
     // Read the modified time before fetching, so a change that lands during
     // the fetch is picked up by the next call rather than missed.
-    JINTEGER modifiedTime = 0;
+    int64_t modifiedTime = 0;
     if (_getEnvModifiedTime(&modifiedTime) != NEVM_SUCCESS) {
         JDelete(req);
         return NEVM_FAILURE;

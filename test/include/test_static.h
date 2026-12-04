@@ -15,7 +15,7 @@ extern "C" {
 // Make these normally static functions externally visible if building tests.
 J *_buildEnvGetRequest(const char **vars, size_t numVars);
 int _sendEnvGetRequest(NotecardEnvVarManager *man, J *req);
-int _getEnvModifiedTime(JINTEGER *modifiedTime);
+int _getEnvModifiedTime(int64_t *modifiedTime);
 
 #ifdef __cplusplus
 }
