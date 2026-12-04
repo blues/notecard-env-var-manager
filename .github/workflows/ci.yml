@@ -35,6 +35,22 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           file: ./build/coverage/lcov.info
+  # The unit tests are pinned to an old note-c (see CMakeLists.txt), but users
+  # build against the latest release (e.g. via note-arduino). Make sure the
+  # library still compiles cleanly against it.
+  compile_latest_note_c:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+      - name: Fetch latest note-c release
+        run: |
+          tag=$(git -c versionsort.suffix=- ls-remote --tags --refs --sort=-v:refname https://github.com/blues/note-c 'v*' | head -n1 | sed 's|.*refs/tags/||')
+          echo "Using note-c $tag"
+          git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" https://github.com/blues/note-c deps/note-c
+      - name: Compile against latest note-c
+        run: gcc -std=c99 -c -o /dev/null -Wall -Wextra -Wpedantic -Werror -isystem deps -Isrc src/NotecardEnvVarManager.c
   run_astyle:
     # Pinned rather than ubuntu-latest so the astyle version (and therefore the
     # formatting it enforces) doesn't change underneath us.

@@ -20,8 +20,9 @@ if [[ ! -f "$ROOT_SRC_DIR/CMakeLists.txt" ]]; then
     exit 1
 fi
 
-pushd $ROOT_SRC_DIR $@ > /dev/null
+pushd "$ROOT_SRC_DIR" > /dev/null
 
+CMAKE_OPTIONS=""
 BUILD_OPTIONS=""
 CTEST_OPTIONS=""
 if [[ $COVERAGE -eq 1 ]]; then
@@ -40,23 +41,23 @@ fi
 cmake -B build/ $CMAKE_OPTIONS
 if [[ $? -ne 0 ]]; then
     echo "Failed to run CMake."
-    popd $@ > /dev/null
+    popd > /dev/null
     exit 1
 fi
 
 cmake --build build/ -- $BUILD_OPTIONS -j
 if [[ $? -ne 0 ]]; then
     echo "Failed to build code."
-    popd $@ > /dev/null
+    popd > /dev/null
     exit 1
 fi
 
 ctest --test-dir build/ --output-on-failure ${CTEST_OPTIONS}
 if [[ $? -ne 0 ]]; then
     echo "ctest failed."
-    popd $@ > /dev/null
+    popd > /dev/null
     exit 1
 fi
 
 echo "Tests passed."
-popd $@ > /dev/null
+popd > /dev/null
