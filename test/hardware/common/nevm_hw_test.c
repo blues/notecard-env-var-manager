@@ -202,12 +202,22 @@ static bool notecardReady(void)
     return false;
 }
 
-static bool productSet(void)
+typedef enum {
+    PRODUCT_SET,
+    PRODUCT_NOT_SET,
+    PRODUCT_UNKNOWN
+} ProductState;
+
+static ProductState productState(void)
 {
     J *rsp = NoteRequestResponse(NoteNewRequest("hub.get"));
-    bool set = (rsp != NULL) && JGetString(rsp, "product")[0] != '\0';
+    ProductState state = PRODUCT_UNKNOWN;
+    if (rsp != NULL && !NoteResponseError(rsp)) {
+        state = (JGetString(rsp, "product")[0] != '\0') ? PRODUCT_SET :
+                PRODUCT_NOT_SET;
+    }
     NoteDeleteResponse(rsp);
-    return set;
+    return state;
 }
 
 static void cloudTest(void)
@@ -215,8 +225,13 @@ static void cloudTest(void)
     static const char *cloud[] = {VAR_CLOUD};
     char before[MAX_STR];
 
-    if (!productSet()) {
+    ProductState product = productState();
+    if (product == PRODUCT_NOT_SET) {
         logf_("SKIP cloud test: the Notecard has no ProductUID");
+        return;
+    }
+    check(product == PRODUCT_SET, "hub.get answers before the cloud test");
+    if (product != PRODUCT_SET) {
         return;
     }
 

@@ -70,7 +70,7 @@ def build(target, args):
         return out / "zephyr" / "zephyr.hex"
 
     clone("https://github.com/blues/note-c", NOTE_C_TAG, DEPS_DIR / "note-c")
-    run(["make", "-C", HW_DIR / "bare_metal", f"NOTE_C_DIR={DEPS_DIR / 'note-c'}",
+    run(["make", "-B", "-C", HW_DIR / "bare_metal", f"NOTE_C_DIR={DEPS_DIR / 'note-c'}",
          f"BUILD_DIR={out}"])
     return out / "nevm_hw_test.hex"
 
@@ -86,7 +86,32 @@ def notehub(method, path, token, body=None):
         data=None if body is None else json.dumps(body).encode(),
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=30) as rsp:
-        rsp.read()
+        data = rsp.read()
+    return json.loads(data) if data else None
+
+
+def env_path(device):
+    return f"/projects/{device['product']}/devices/{device['device']}/environment_variables"
+
+
+def set_cloud_var(token, device, value):
+    # Remember the device's own value, if any, before the first write so it can
+    # be put back at the end.
+    if "prior" not in device:
+        current = notehub("GET", env_path(device), token) or {}
+        device["prior"] = (current.get("environment_variables") or {}).get(CLOUD_VAR)
+    notehub("PUT", env_path(device), token, {"environment_variables": {CLOUD_VAR: value}})
+    device["wrote"] = True
+
+
+def restore_cloud_var(token, device):
+    if not device.get("wrote"):
+        return
+    if device.get("prior") is not None:
+        notehub("PUT", env_path(device), token,
+                {"environment_variables": {CLOUD_VAR: device["prior"]}})
+    else:
+        notehub("DELETE", f"{env_path(device)}/{CLOUD_VAR}", token)
 
 
 def run_target(target, port, image, args, token, device):
@@ -111,9 +136,7 @@ def run_target(target, port, image, args, token, device):
                 elif line.startswith("HOST_ACTION"):
                     value = f"{target}-{int(time.time())}"
                     if token and device.get("product"):
-                        notehub("PUT", f"/projects/{device['product']}/devices/"
-                                f"{device['device']}/environment_variables", token,
-                                {"environment_variables": {CLOUD_VAR: value}})
+                        set_cloud_var(token, device, value)
                         print(f"[{target}] (set {CLOUD_VAR}={value} in Notehub)", flush=True)
                     else:
                         print(f"[{target}] Set the device environment variable {CLOUD_VAR} "
@@ -152,9 +175,8 @@ def main():
             image = build(target, args)
             results[target] = run_target(target, args.port, image, args, token, device)
     finally:
-        if token and device.get("product"):
-            notehub("DELETE", f"/projects/{device['product']}/devices/{device['device']}"
-                    f"/environment_variables/{CLOUD_VAR}", token)
+        if token:
+            restore_cloud_var(token, device)
 
     print("\nSummary:")
     for target, (passed, failed) in results.items():

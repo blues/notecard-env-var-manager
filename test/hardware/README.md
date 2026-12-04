@@ -21,6 +21,7 @@ The tests create the `env.default` variables `nevm_hwt_a` and `nevm_hwt_b` and r
 ## Hardware
 
 - A Swan, connected to the Notecard over I2C (for example on a Notecarrier).
+- A Notecard Cell, Cell+WiFi or WiFi. On Notecard for LoRa, Notecard for Skylo in NTN mode, or a Notecard paired with Starnote, environment variables have to be declared with [`env.template`](https://dev.blues.io/api-reference/notecard-api/env-requests/latest/#env-template) first, which the tests don't do, so they aren't supported there.
 - An STLINK-V3MINI connected to the Swan. It's used to flash the firmware, and its virtual COM port carries the test output (LPUART1, 115200 baud).
 - For the Notehub test, the Notecard must have a ProductUID and be able to connect. Without a ProductUID, that test is skipped.
 
@@ -57,7 +58,7 @@ The `note_zephyr` build warns that `CONFIG_BLUES_NOTEHUB_PRODUCT_UID` isn't set.
 
 ### The Notehub test
 
-Partway through, each target waits up to 15 minutes for the device environment variable `nevm_hwt_cloud` to change in Notehub. To make the change automatically, set `NOTEHUB_TOKEN` to a [Notehub personal access token](https://dev.blues.io/api-reference/notehub-api/#personal-access-tokens) with at least the developer role on the Notecard's project. The runner then sets the variable when the firmware asks for it and deletes it at the end.
+Partway through, each target waits up to 15 minutes for the device environment variable `nevm_hwt_cloud` to change in Notehub. To make the change automatically, set `NOTEHUB_TOKEN` to a [Notehub personal access token](https://dev.blues.io/api-reference/notehub-api/#personal-access-tokens) with at least the developer role on the Notecard's project. The runner then sets the variable when the firmware asks for it. At the end, it puts back the device's previous value of `nevm_hwt_cloud`, or deletes the variable if the device didn't have one.
 
 ```sh
 NOTEHUB_TOKEN=<token> python3 test/hardware/run_hw_tests.py --port /dev/cu.usbmodem<N>
@@ -70,7 +71,7 @@ Without a token, the runner prints when to change the variable, and you change i
 Each check prints a `PASS` or `FAIL` line, and each target ends with a line like:
 
 ```none
-RESULT note-arduino 1.8.5 (note-c 2.5.6) pass=26 fail=0
+RESULT note-arduino 1.8.5 (note-c 2.5.6) pass=27 fail=0
 ```
 
 The firmware also prints the Notecard's `card.version`, `hub.get`, `card.time` and `env.modified` responses at the start, to help with debugging.

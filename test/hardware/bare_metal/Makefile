@@ -28,6 +28,8 @@ SRCS := main.c ../common/nevm_hw_test.c $(REPO)/src/NotecardEnvVarManager.c \
 	$(wildcard $(NOTE_C_DIR)/n_*.c) $(DEV)/Source/Templates/system_stm32l4xx.c \
 	$(DEV)/Source/Templates/gcc/startup_stm32l4r5xx.s \
 	$(patsubst %,$(HAL)/Src/stm32l4xx_%.c,$(HAL_SRCS))
+HDRS := ../common/nevm_hw_test.h $(REPO)/src/NotecardEnvVarManager.h \
+	$(wildcard $(NOTE_C_DIR)/*.h)
 
 ARCH    := -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard
 CFLAGS  := $(ARCH) -Os -g -std=gnu11 -ffunction-sections -fdata-sections \
@@ -41,7 +43,7 @@ $(BUILD_DIR)/nevm_hw_test.hex: $(BUILD_DIR)/nevm_hw_test.elf
 	$(GCC)objcopy -O ihex $< $@
 	$(GCC)size $<
 
-$(BUILD_DIR)/nevm_hw_test.elf: $(SRCS) $(BUILD_DIR)/stm32l4xx_hal_conf.h
+$(BUILD_DIR)/nevm_hw_test.elf: $(SRCS) $(HDRS) $(BUILD_DIR)/stm32l4xx_hal_conf.h
 	$(GCC)gcc $(CFLAGS) $(LDFLAGS) $(SRCS) -o $@
 
 $(BUILD_DIR)/stm32l4xx_hal_conf.h: $(HAL)/Inc/stm32l4xx_hal_conf_template.h
