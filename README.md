@@ -41,7 +41,7 @@ if (ret != NEVM_SUCCESS) {
 }
 ```
 
-This function returns `NEVM_SUCCESS` on success and `NEVM_FAILURE` on failure. It makes an `env.get` request to the Notecard for the specified variables and calls a user-provided callback on each variable:value pair in the response. This callback must have the following signature:
+`vars` must not contain NULL entries, and `numVars` must be greater than 0 (to fetch every variable, see [`NEVM_ENV_VAR_ALL`](#nevm_env_var_all)). This function returns `NEVM_SUCCESS` on success and `NEVM_FAILURE` on failure. It makes an `env.get` request to the Notecard for the specified variables and calls a user-provided callback on each variable:value pair in the response. This callback must have the following signature:
 
 ```c
 typedef void (*envVarCb)(const char *var, const char *val, void *ctx);
@@ -87,7 +87,9 @@ int main(void)
 
 `NotecardEnvVarManager_setEnvVarCb` returns `NEVM_SUCCESS` on success and `NEVM_FAILURE` on failure.
 
-Note that if an environment variable is requested by the user that doesn't exist, nothing for that variable will be returned by the Notecard, and the user's callback won't be called for that variable. Thus, the user doesn't need to worry about their callback being called with the `var` or `val` parameters set to NULL.
+If a requested environment variable doesn't exist, the Notecard doesn't return it, and the callback isn't called for it. If none of the requested variables exist, the callback isn't called at all and `NotecardEnvVarManager_fetch` still returns `NEVM_SUCCESS`.
+
+The callback's `var` and `val` parameters are never NULL. Values are normally strings. If an [`env.template`](https://dev.blues.io/api-reference/notecard-api/env-requests/latest/#env-template) gives a variable a number or boolean type, its value is passed as JSON text, such as `"42"`, `"23.5"` or `"true"`. Values of any other type are skipped.
 
 ### `NEVM_ENV_VAR_ALL`
 
@@ -101,6 +103,20 @@ if (ret != NEVM_SUCCESS) {
 }
 ```
 
+### Fetching only when something has changed
+
+`NotecardEnvVarManager_fetchIfModified` takes the same arguments as `NotecardEnvVarManager_fetch`, but first asks the Notecard (with an [`env.modified`](https://dev.blues.io/api-reference/notecard-api/env-requests/latest/#env-modified) request) when any environment variable last changed. If nothing has changed since this manager's last successful `NotecardEnvVarManager_fetchIfModified`, it returns `NEVM_SUCCESS` without fetching or calling the callback. The first call always fetches.
+
+```c
+// Call periodically. The callback only runs when something has changed.
+int ret = NotecardEnvVarManager_fetchIfModified(manager, vars, numVars);
+if (ret != NEVM_SUCCESS) {
+    // Handle failure.
+}
+```
+
+The check covers the whole environment: a change to any variable, including ones not in `vars`, causes a fetch. If you change `vars` between calls, call `NotecardEnvVarManager_fetch` once to pick up the new variables' values.
+
 ## Examples
 
 The `non_arduino_examples` directory contains all non-Arduino examples of how to use this library, while `examples` contains solely the Arduino examples. [The Arduino library specification requires that the folder containing Arduino examples specifically be named "examples"](https://arduino.github.io/arduino-cli/0.33/library-specification/#library-examples), hence this separation.
@@ -109,7 +125,7 @@ The `non_arduino_examples` directory contains all non-Arduino examples of how to
 
 ### Dependencies
 
-- [CMake](https://cmake.org/)
+- [CMake](https://cmake.org/) 3.20 or later
 - [Catch2](https://github.com/catchorg/Catch2)
 - [lcov](https://github.com/linux-test-project/lcov) (optional; used for coverage reporting)
 
