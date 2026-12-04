@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@v7
       - name: Fetch latest note-c release
         run: |
-          tag=$(git -c versionsort.suffix=- ls-remote --tags --refs --sort=-v:refname https://github.com/blues/note-c 'v*' | head -n1 | sed 's|.*refs/tags/||')
+          tag=$(git -c versionsort.suffix=- ls-remote --tags --refs --sort=-v:refname https://github.com/blues/note-c 'v*' | grep -v 'refs/tags/.*-' | head -n1 | sed 's|.*refs/tags/||')
           echo "Using note-c $tag"
           git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$tag" https://github.com/blues/note-c deps/note-c
       - name: Compile against latest note-c

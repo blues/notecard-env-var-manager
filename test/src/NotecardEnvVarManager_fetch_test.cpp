@@ -45,12 +45,17 @@ uint32_t userCtx = 42;
 
 std::vector<CbCall> cbCalls;
 std::vector<std::string> sentReqs;
+bool cbGotNull;
 J *rsp;
 
 void userCb(const char *var, const char *val, void *ctx)
 {
-    REQUIRE(var != NULL);
-    REQUIRE(val != NULL);
+    // Record problems rather than REQUIRE here, which would throw through the
+    // library's C frames.
+    if (var == NULL || val == NULL) {
+        cbGotNull = true;
+        return;
+    }
     cbCalls.push_back({var, val, ctx});
 }
 
@@ -70,6 +75,7 @@ TEST_CASE("NotecardEnvVarManager_fetch")
     NoteRequestResponse_fake.custom_fake = NoteRequestResponse_record;
     cbCalls.clear();
     sentReqs.clear();
+    cbGotNull = false;
     rsp = NULL;
 
     NoteSetFnDefault(malloc, free, NULL, NULL);
@@ -189,6 +195,8 @@ TEST_CASE("NotecardEnvVarManager_fetch")
             CHECK(cbCalls[4].val == "s");
         }
     }
+
+    CHECK(!cbGotNull);
 
     NotecardEnvVarManager_free(man);
 }

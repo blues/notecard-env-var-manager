@@ -108,14 +108,17 @@ if (ret != NEVM_SUCCESS) {
 `NotecardEnvVarManager_fetchIfModified` takes the same arguments as `NotecardEnvVarManager_fetch`, but first asks the Notecard (with an [`env.modified`](https://dev.blues.io/api-reference/notecard-api/env-requests/latest/#env-modified) request) when any environment variable last changed. If nothing has changed since this manager's last successful `NotecardEnvVarManager_fetchIfModified`, it returns `NEVM_SUCCESS` without fetching or calling the callback. The first call always fetches.
 
 ```c
-// Call periodically. The callback only runs when something has changed.
+// Call periodically. The callback only runs after a change, and then only
+// for the requested variables that exist.
 int ret = NotecardEnvVarManager_fetchIfModified(manager, vars, numVars);
 if (ret != NEVM_SUCCESS) {
     // Handle failure.
 }
 ```
 
-The check covers the whole environment: a change to any variable, including ones not in `vars`, causes a fetch. If you change `vars` between calls, call `NotecardEnvVarManager_fetch` once to pick up the new variables' values.
+The check covers the whole environment: a change to any variable, including ones not in `vars`, causes a fetch. If you change `vars` between calls, call `NotecardEnvVarManager_fetch` once to pick up the new variables' values. Setting a new callback with `NotecardEnvVarManager_setEnvVarCb` makes the next call fetch.
+
+The Notecard reports the modified time in whole seconds, so a change made in the same second as an earlier one, after that earlier one was fetched, isn't seen until another change is made.
 
 ## Examples
 

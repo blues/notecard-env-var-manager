@@ -46,7 +46,7 @@ Then, install the Notecard Arduino library by following [these instructions](htt
 
 Navigate to File > Open > and select `arduino/arduino.ino` on your filesystem. Follow [these instructions](https://dev.blues.io/quickstart/swan-quickstart/#programming-swan-the-stlink-v3mini) to prepare the Swan for programming and click the Upload button.
 
-Click Tools > Serial Monitor and set the baud rate to 115200 baud. Every 20 seconds, you should see output like this:
+Click Tools > Serial Monitor and set the baud rate to 115200 baud. The first fetch, 20 seconds after startup, should print output like this:
 
 ```none
 Fetch interval lapsed. Fetching environment variables...
@@ -70,7 +70,7 @@ Cached values:
 - variable_c has value cool!
 ```
 
-note-c also logs each `env.get` request and response, such as `{"req":"env.get","names":["variable_a","variable_b","variable_c"]}`, alongside these lines. The context address will differ on your device.
+note-c also logs each `env.get` request and response, such as `{"req":"env.get","names":["variable_a","variable_b","variable_c"]}`, alongside these lines. The context address will differ on your device. Later fetches repeat these lines every 20 seconds, with the cached values filled in.
 
 If you change the value of one of the variables on Notehub, you should see that reflected in the serial output on a later fetch:
 

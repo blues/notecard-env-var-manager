@@ -19,6 +19,40 @@ struct NotecardEnvVarManager {
 };
 
 /**
+ * Internal function to check the vars and numVars arguments to the fetch
+ * functions.
+ *
+ * @param vars    See NotecardEnvVarManager_fetch.
+ * @param numVars See NotecardEnvVarManager_fetch.
+ *
+ * @return true if the arguments are valid and false otherwise.
+ */
+NEVM_STATIC bool _validateFetchArgs(const char **vars, size_t numVars)
+{
+    if (numVars == NEVM_ENV_VAR_ALL) {
+        return true;
+    }
+    if (vars == NULL) {
+        NOTE_C_LOG_ERROR("vars must be non-NULL unless numVars is "
+                         "NEVM_ENV_VAR_ALL.");
+        return false;
+    }
+    if (numVars == 0) {
+        NOTE_C_LOG_ERROR("numVars must be greater than 0. Use "
+                         "NEVM_ENV_VAR_ALL to fetch all variables.");
+        return false;
+    }
+    for (size_t i = 0; i < numVars; ++i) {
+        if (vars[i] == NULL) {
+            NOTE_C_LOG_ERROR("vars must not contain NULL entries.");
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
  * Internal function to create a request for the specified environment variables
  * to send to the Notecard. This function does NOT send the request to the
  * Notecard.
@@ -33,23 +67,8 @@ struct NotecardEnvVarManager {
  */
 NEVM_STATIC J *_buildEnvGetRequest(const char **vars, size_t numVars)
 {
-    if (numVars != NEVM_ENV_VAR_ALL) {
-        if (vars == NULL) {
-            NOTE_C_LOG_ERROR("vars must be non-NULL unless numVars is "
-                             "NEVM_ENV_VAR_ALL.");
-            return NULL;
-        }
-        if (numVars == 0) {
-            NOTE_C_LOG_ERROR("numVars must be greater than 0. Use "
-                             "NEVM_ENV_VAR_ALL to fetch all variables.");
-            return NULL;
-        }
-        for (size_t i = 0; i < numVars; ++i) {
-            if (vars[i] == NULL) {
-                NOTE_C_LOG_ERROR("vars must not contain NULL entries.");
-                return NULL;
-            }
-        }
+    if (!_validateFetchArgs(vars, numVars)) {
+        return NULL;
     }
 
     bool err = false;
@@ -220,6 +239,12 @@ int NotecardEnvVarManager_fetch(NotecardEnvVarManager *man, const char **vars,
  * The check is environment-wide: a change to any variable, including ones not
  * in vars, causes a fetch. If you change vars between calls, call
  * NotecardEnvVarManager_fetch once to pick up the new variables' values.
+ * Setting a new callback with NotecardEnvVarManager_setEnvVarCb makes the next
+ * call fetch.
+ *
+ * The Notecard reports the modified time in whole seconds, so a change made in
+ * the same second as an earlier one, after that earlier one was fetched, isn't
+ * seen until another change is made.
  *
  * @param man     Pointer to a NotecardEnvVarManager object.
  * @param vars    See NotecardEnvVarManager_fetch.
@@ -240,9 +265,7 @@ int NotecardEnvVarManager_fetchIfModified(NotecardEnvVarManager *man,
         return NEVM_SUCCESS;
     }
 
-    J *req = _buildEnvGetRequest(vars, numVars);
-    if (req == NULL) {
-        NOTE_C_LOG_ERROR("Failed to build env.get request.");
+    if (!_validateFetchArgs(vars, numVars)) {
         return NEVM_FAILURE;
     }
 
@@ -250,14 +273,18 @@ int NotecardEnvVarManager_fetchIfModified(NotecardEnvVarManager *man,
     // the fetch is picked up by the next call rather than missed.
     int64_t modifiedTime = 0;
     if (_getEnvModifiedTime(&modifiedTime) != NEVM_SUCCESS) {
-        JDelete(req);
         return NEVM_FAILURE;
     }
 
     if (man->modifiedTimeValid && modifiedTime == man->modifiedTime) {
         NOTE_C_LOG_DEBUG("Environment not modified. Skipping fetch.");
-        JDelete(req);
         return NEVM_SUCCESS;
+    }
+
+    J *req = _buildEnvGetRequest(vars, numVars);
+    if (req == NULL) {
+        NOTE_C_LOG_ERROR("Failed to build env.get request.");
+        return NEVM_FAILURE;
     }
 
     int ret = _sendEnvGetRequest(man, req);
@@ -320,6 +347,8 @@ int NotecardEnvVarManager_setEnvVarCb(NotecardEnvVarManager *man,
 
     man->userCb = userCb;
     man->userCtx = userCtx;
+    // The new callback hasn't seen any values yet.
+    man->modifiedTimeValid = false;
 
     return NEVM_SUCCESS;
 }

@@ -57,7 +57,7 @@ The dev container builds against Zephyr v3.7.2 (LTS) with Zephyr SDK 0.16.8, bot
 1. Follow the instructions for your OS in the [Zephyr SDK docs' "Building the Dev Container" section](https://dev.blues.io/tools-and-sdks/firmware-libraries/zephyr-sdk/#building-the-dev-container).
 1. Follow the [Zephyr SDK docs' "Building and Running" section](https://dev.blues.io/tools-and-sdks/firmware-libraries/zephyr-sdk/#building-and-running).
 
-Now, the code should be running on the Swan. To view serial logs or debug the code, check out the [Zephyr SDK docs' "Debugging" section](https://dev.blues.io/tools-and-sdks/firmware-libraries/zephyr-sdk/#debugging). When viewing the serial logs, every 20 seconds you should see output like this:
+Now, the code should be running on the Swan. To view serial logs or debug the code, check out the [Zephyr SDK docs' "Debugging" section](https://dev.blues.io/tools-and-sdks/firmware-libraries/zephyr-sdk/#debugging). When viewing the serial logs, the first fetch, right after startup, should print output like this:
 
 ```none
 Fetch interval lapsed. Fetching environment variables...
@@ -81,7 +81,7 @@ Cached values:
 - variable_c has value cool!
 ```
 
-note-c also logs each `env.get` request and response, such as `{"req":"env.get","names":["variable_a","variable_b","variable_c"]}`, alongside these lines. The context address will differ on your device.
+note-c also logs each `env.get` request and response, such as `{"req":"env.get","names":["variable_a","variable_b","variable_c"]}`, alongside these lines. The context address will differ on your device. Later fetches repeat these lines every 20 seconds, with the cached values filled in.
 
 If you change the value of one of the variables on Notehub, you should see that reflected in the serial output on a later fetch:
 

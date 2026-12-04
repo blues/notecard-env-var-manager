@@ -40,6 +40,7 @@ std::vector<std::string> cbVals;
 std::vector<std::string> sentReqTypes;
 // Raw responses to return, in order. An empty string returns NULL.
 std::deque<std::string> rsps;
+bool unexpectedReq;
 
 void userCb(const char *var, const char *val, void *ctx)
 {
@@ -53,7 +54,12 @@ J *NoteRequestResponse_scripted(J *req)
     sentReqTypes.push_back(JGetString(req, "req"));
     JDelete(req);
 
-    REQUIRE(!rsps.empty());
+    // Record problems rather than REQUIRE here, which would throw through the
+    // library's C frames.
+    if (rsps.empty()) {
+        unexpectedReq = true;
+        return NULL;
+    }
     std::string raw = rsps.front();
     rsps.pop_front();
 
@@ -67,6 +73,7 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
     cbVals.clear();
     sentReqTypes.clear();
     rsps.clear();
+    unexpectedReq = false;
 
     NoteSetFnDefault(malloc, free, NULL, NULL);
 
@@ -154,6 +161,21 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
             CHECK(rsps.empty());
         }
 
+        SECTION("Setting a new callback makes the next call fetch") {
+            rsps = {"{\"time\":100}", envGetRsp,
+                    "{\"time\":100}", envGetRsp
+                   };
+
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+                  NEVM_SUCCESS);
+            CHECK(NotecardEnvVarManager_setEnvVarCb(man, userCb, &cbVals) ==
+                  NEVM_SUCCESS);
+            CHECK(NotecardEnvVarManager_fetchIfModified(man, vars, numVars) ==
+                  NEVM_SUCCESS);
+            CHECK(cbVals.size() == 2);
+            CHECK(rsps.empty());
+        }
+
         SECTION("No modified time in response") {
             // A Notecard with no environment variables may not report a time.
             rsps = {"{}", "{}", "{}"};
@@ -167,6 +189,8 @@ TEST_CASE("NotecardEnvVarManager_fetchIfModified")
             });
         }
     }
+
+    CHECK(!unexpectedReq);
 
     NotecardEnvVarManager_free(man);
 }
