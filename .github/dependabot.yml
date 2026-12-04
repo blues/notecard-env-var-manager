@@ -1,0 +1,19 @@
+version: 2
+
+updates:
+  # The Docker ecosystem is deliberately not watched: the unit-test image is
+  # pinned to debian:bookworm-slim because Catch2 v3.2.1 doesn't compile with
+  # the GCC in Debian 13.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(actions)"
+    groups:
+      actions-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
