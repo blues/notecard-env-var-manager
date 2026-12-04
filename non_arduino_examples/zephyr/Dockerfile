@@ -24,7 +24,10 @@ ARG UID
 ARG USER
 
 # Local Argument(s)
-ARG ZEPHYR_TOOLCHAIN_VERSION=0.15.2
+ARG ZEPHYR_TOOLCHAIN_VERSION=0.16.8
+# Pinned so the example builds against a known Zephyr release (3.7 LTS) and an
+# SDK that release supports.
+ARG ZEPHYR_VERSION=v3.7.2
 
 # Environment Variables
 
@@ -104,7 +107,7 @@ ENV PATH="/home/${USER}/.local/bin:${PATH}"
 # Install Zephyr and Tools
 RUN ["dash", "-c", "\
     pip3 install --user -U west \
- && west init ~/zephyrproject \
+ && west init --manifest-rev ${ZEPHYR_VERSION} ~/zephyrproject \
  && cd ~/zephyrproject \
  && west update \
  && west zephyr-export \
@@ -117,12 +120,12 @@ WORKDIR /usr/local/
 
 # Install Zephyr SDK and Tools
 RUN ["dash", "-c", "\
-    wget https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${ZEPHYR_TOOLCHAIN_VERSION}/zephyr-sdk-${ZEPHYR_TOOLCHAIN_VERSION}_linux-${HOST_ARCH}.tar.gz \
+    wget https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${ZEPHYR_TOOLCHAIN_VERSION}/zephyr-sdk-${ZEPHYR_TOOLCHAIN_VERSION}_linux-${HOST_ARCH}.tar.xz \
  && wget -O - https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${ZEPHYR_TOOLCHAIN_VERSION}/sha256.sum | shasum --check --ignore-missing \
- && tar xvf zephyr-sdk-${ZEPHYR_TOOLCHAIN_VERSION}_linux-${HOST_ARCH}.tar.gz \
- && rm zephyr-sdk-${ZEPHYR_TOOLCHAIN_VERSION}_linux-${HOST_ARCH}.tar.gz \
+ && tar xf zephyr-sdk-${ZEPHYR_TOOLCHAIN_VERSION}_linux-${HOST_ARCH}.tar.xz \
+ && rm zephyr-sdk-${ZEPHYR_TOOLCHAIN_VERSION}_linux-${HOST_ARCH}.tar.xz \
  && cd zephyr-sdk-${ZEPHYR_TOOLCHAIN_VERSION} \
- && printf \"y\\nY\\n\" | ./setup.sh \
+ && ./setup.sh -t all -h -c \
 "]
 
 # Update Path (gdb and openocd) and Environment Variables

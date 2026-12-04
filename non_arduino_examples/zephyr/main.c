@@ -50,7 +50,11 @@ static void envUpdateTimerCb(struct k_timer *timer)
 // check for environment variable updates.
 static void envUpdateWorkCb(struct k_work *item)
 {
-    NotecardEnvVarManager_fetch(envVarManager, envVars, numEnvVars);
+    printk("Fetch interval lapsed. Fetching environment variables...\n");
+    if (NotecardEnvVarManager_fetch(envVarManager, envVars, numEnvVars)
+            != NEVM_SUCCESS) {
+        printk("NotecardEnvVarManager_fetch failed.\n");
+    }
 }
 
 void envVarManagerCb(const char *var, const char *val, void *userCtx)
@@ -70,9 +74,9 @@ void envVarManagerCb(const char *var, const char *val, void *userCtx)
     }
 
     printk("Cached values:\n");
-    printk("- variable_a has value %s\n", envVarCache.valueA);
-    printk("- variable_b has value %s\n", envVarCache.valueB);
-    printk("- variable_c has value %s\n", envVarCache.valueC);
+    printk("- variable_a has value %s\n", cache->valueA);
+    printk("- variable_b has value %s\n", cache->valueB);
+    printk("- variable_c has value %s\n", cache->valueC);
 }
 
 int main(void)

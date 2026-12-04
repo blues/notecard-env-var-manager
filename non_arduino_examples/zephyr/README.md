@@ -7,12 +7,12 @@ A simple example showing how to use the Notecard Environment Variable Manager (N
 This file contains the example code. Before building it, you'll first need to uncomment this line:
 
 ```c
-/* #define PRODUCT_UID "com.your-company:your-product-name" */
+// #define PRODUCT_UID "com.your-company:your-product-name"
 ```
 
 and replace `com.your-company:your-product-name` with [the ProductUID](https://dev.blues.io/notehub/notehub-walkthrough/#finding-a-productuid) from a [Notehub](https://dev.blues.io/notehub/notehub-walkthrough/) project.
 
-The `main.c` code sends a request to Notehub every 20 seconds for these environment variables:
+The `main.c` code asks the Notecard for these environment variables every 20 seconds:
 
 - `variable_a`
 - `variable_b`
@@ -51,28 +51,44 @@ To build and flash the firmware, you'll need:
 
 These instructions will defer parts of the build process to the [Blues Zephyr SDK documentation](https://dev.blues.io/tools-and-sdks/firmware-libraries/zephyr-sdk) (the "Zephyr SDK docs"). Though these instructions are for the [note-zephyr repo](https://github.com/blues/note-zephyr), the same patterns for building the code are used here.
 
+The dev container builds against Zephyr v3.7.2 (LTS) with Zephyr SDK 0.16.8, both pinned in the `Dockerfile`.
+
 1. Start VS Code and select File > Open Folder and pick `notecard-env-var-manager/non_arduino_examples/zephyr`.
 1. Follow the instructions for your OS in the [Zephyr SDK docs' "Building the Dev Container" section](https://dev.blues.io/tools-and-sdks/firmware-libraries/zephyr-sdk/#building-the-dev-container).
 1. Follow the [Zephyr SDK docs' "Building and Running" section](https://dev.blues.io/tools-and-sdks/firmware-libraries/zephyr-sdk/#building-and-running).
 
-Now, the code should be running on the Swan. To view serial logs or debug the code, check out the [Zephyr SDK docs' "Debugging" section](https://dev.blues.io/tools-and-sdks/firmware-libraries/zephyr-sdk/#debugging). When viewing the serial logs, you should see output like this:
+Now, the code should be running on the Swan. To view serial logs or debug the code, check out the [Zephyr SDK docs' "Debugging" section](https://dev.blues.io/tools-and-sdks/firmware-libraries/zephyr-sdk/#debugging). When viewing the serial logs, the first fetch, right after startup, should print output like this:
 
-```
+```none
 Fetch interval lapsed. Fetching environment variables...
-{"req":"env.get","names":["variable_a","variable_b","variable_c"]}
-{"body":{"variable_a":"Blues","variable_b":"is","variable_c":"cool!"}}
-variable_a has value Blues
-variable_b has value is
-variable_c has value cool!
+
+Callback received variable "variable_a" with value "Blues" and context 0x20000a40.
+Cached values:
+- variable_a has value Blues
+- variable_b has value
+- variable_c has value
+
+Callback received variable "variable_b" with value "is" and context 0x20000a40.
+Cached values:
+- variable_a has value Blues
+- variable_b has value is
+- variable_c has value
+
+Callback received variable "variable_c" with value "cool!" and context 0x20000a40.
+Cached values:
+- variable_a has value Blues
+- variable_b has value is
+- variable_c has value cool!
 ```
 
-If you change the value of one of the variables on Notehub, you should see that reflected in the serial output shortly:
+note-c also logs each `env.get` request and response, such as `{"req":"env.get","names":["variable_a","variable_b","variable_c"]}`, alongside these lines. The context address will differ on your device. Later fetches repeat these lines every 20 seconds, with the cached values filled in.
 
-```
-Fetch interval lapsed. Fetching environment variables...
-{"req":"env.get","names":["variable_a","variable_b","variable_c"]}
-{"body":{"variable_a":"IoT","variable_b":"is","variable_c":"cool!"}}
-variable_a has value IoT
-variable_b has value is
-variable_c has value cool!
+If you change the value of one of the variables on Notehub, you should see that reflected in the serial output on a later fetch:
+
+```none
+Callback received variable "variable_a" with value "IoT" and context 0x20000a40.
+Cached values:
+- variable_a has value IoT
+- variable_b has value is
+- variable_c has value cool!
 ```

@@ -3,6 +3,9 @@
     // For a list of supported boards, run the "Zephyr: List Boards" task.
     "board":"swan_r5",
 
+    // The vendor directory that `board` lives in under `zephyr/boards/`.
+    "board_vendor":"blues",
+
     // If necessary, update the value of `zephyr_base` to match your
     // environment. The value provided has been selected based on the
     // instructions provided by the Zephyr Project regarding tool
@@ -16,5 +19,10 @@
     // instructions provided by the Zephyr Project regarding tool
     // installation, see:
     // https://docs.zephyrproject.org/latest/develop/getting_started/index.html#install-zephyr-sdk
-    "zephyr_sdk_path": "/usr/local/zephyr-sdk-0.15.2",
+    "zephyr_sdk_path": "/usr/local/zephyr-sdk-0.16.8",
+
+    // The SDK's host-tools directory under `sysroots/`. Use
+    // "aarch64-pokysdk-linux" if you built the dev container with
+    // HOST_ARCH=aarch64 (e.g. on Apple silicon).
+    "zephyr_sdk_sysroot": "x86_64-pokysdk-linux",
 }

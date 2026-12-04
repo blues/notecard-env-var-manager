@@ -4,7 +4,8 @@
 # add_subdirectory, etc. in another project.
 #
 
-cmake_minimum_required(VERSION 3.13)
+# 3.20 for ctest --test-dir, which run_unit_tests.sh uses.
+cmake_minimum_required(VERSION 3.20)
 
 if ("${CMAKE_BINARY_DIR}" STREQUAL "${CMAKE_SOURCE_DIR}")
     message(FATAL_ERROR "In-source builds are not allowed.
@@ -90,7 +91,7 @@ macro(download_catch2)
     FetchContent_Declare(
       Catch2
       GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-      GIT_TAG        v3.2.0
+      GIT_TAG        v3.2.1
     )
     FetchContent_MakeAvailable(Catch2)
     list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
@@ -113,7 +114,7 @@ include(Catch)
 set(NEVM_TEST_TARGETS "")
 set(NEVM_TEST_DIR ${CMAKE_CURRENT_LIST_DIR}/test)
 
-macro(add_test TEST_NAME)
+macro(nevm_add_test TEST_NAME)
     add_executable(
         ${TEST_NAME}
         ${NEVM_TEST_DIR}/src/${TEST_NAME}.cpp
@@ -133,13 +134,14 @@ macro(add_test TEST_NAME)
     list(APPEND NEVM_TEST_TARGETS ${TEST_NAME})
 
     catch_discover_tests(${TEST_NAME})
-endmacro(add_test)
+endmacro(nevm_add_test)
 
 
-add_test(_buildEnvGetRequest_test)
-add_test(NotecardEnvVarManager_alloc_test)
-add_test(NotecardEnvVarManager_fetch_test)
-add_test(NotecardEnvVarManager_setEnvVarCb_test)
+nevm_add_test(_buildEnvGetRequest_test)
+nevm_add_test(NotecardEnvVarManager_alloc_test)
+nevm_add_test(NotecardEnvVarManager_fetch_test)
+nevm_add_test(NotecardEnvVarManager_fetchIfModified_test)
+nevm_add_test(NotecardEnvVarManager_setEnvVarCb_test)
 
 if(NEVM_COVERAGE)
     find_program(LCOV lcov REQUIRED)

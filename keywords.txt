@@ -12,6 +12,7 @@ envVarCb			KEYWORD1
 ########################################
 NotecardEnvVarManager_alloc	KEYWORD2
 NotecardEnvVarManager_fetch	KEYWORD2
+NotecardEnvVarManager_fetchIfModified	KEYWORD2
 NotecardEnvVarManager_free	KEYWORD2
 NotecardEnvVarManager_setEnvVarCb	KEYWORD2
 

@@ -51,11 +51,11 @@ void envVarManagerCb(const char *var, const char *val, void *userCtx)
 
     Serial.println("Cached values:");
     Serial.print("- variable_a has value ");
-    Serial.println(envVarCache.valueA);
+    Serial.println(cache->valueA);
     Serial.print("- variable_b has value ");
-    Serial.println(envVarCache.valueB);
+    Serial.println(cache->valueB);
     Serial.print("- variable_c has value ");
-    Serial.println(envVarCache.valueC);
+    Serial.println(cache->valueC);
 }
 
 // These are the environment variables we'll be fetching from the Notecard.
@@ -71,15 +71,11 @@ static bool failure = false;
 void setup()
 {
     Serial.begin(115200);
-    // Wait for serial to be ready for up to 3 seconds.
+    // Wait for serial to be ready for up to 3 seconds. If no serial monitor
+    // connects, carry on without one.
     const size_t serialTimeoutMs = 3000;
     for (unsigned long startMs = millis(); !Serial
          && (millis() - startMs) < serialTimeoutMs;);
-
-    if (!Serial) {
-        failure = true;
-        return;
-    }
 
     // Set up debug output via serial connection.
     notecard.setDebugOutputStream(Serial);
@@ -135,8 +131,8 @@ void loop()
     unsigned long currentMs = millis();
     if (currentMs - lastFetchMs >= FETCH_INTERVAL_MS) {
         lastFetchMs = currentMs;
-        notecard.logDebug("Fetch interval lapsed. Fetching environment "
-            "variables...\n");
+        Serial.println("Fetch interval lapsed. Fetching environment "
+                       "variables...");
         if (NotecardEnvVarManager_fetch(envVarManager, envVars, numEnvVars)
             != NEVM_SUCCESS) {
             Serial.println("NotecardEnvVarManager_fetch failed.");
