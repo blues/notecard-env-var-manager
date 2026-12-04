@@ -136,6 +136,18 @@ With note-c releases older than v2.2.1, on platforms where `double` is only 32 b
 
 The `non_arduino_examples` directory contains all non-Arduino examples of how to use this library, while `examples` contains solely the Arduino examples. [The Arduino library specification requires that the folder containing Arduino examples specifically be named "examples"](https://arduino.github.io/arduino-cli/0.33/library-specification/#library-examples), hence this separation.
 
+## Using with AI coding agents
+
+[AGENTS.md](AGENTS.md) tells AI coding agents how to use this library: setup, reading settings safely, when to fetch, and mistakes to avoid. Agents don't read a dependency's instruction files on their own, so add this line to your project's `AGENTS.md`:
+
+    Before writing code that reads Notecard environment variables, follow @<path>/AGENTS.md
+
+With the Arduino IDE or arduino-cli, `<path>` is `~/Documents/Arduino/libraries/Blues_Notecard_Environment_Variable_Manager` on macOS and Windows, or `~/Arduino/libraries/Blues_Notecard_Environment_Variable_Manager` on Linux; that folder is outside your project, so Claude Code asks once before loading it. Otherwise, it's where you put this library in your project. Put a backslash before each space in the path: an unescaped space ends the path, and Claude Code skips a path it can't find without saying so.
+
+Claude Code loads the file when the session starts. Codex, Cursor and GitHub Copilot see the line as an instruction to read the file. If your project also has a `CLAUDE.md`, Claude Code reads it instead of `AGENTS.md`, so make sure it contains the line `@AGENTS.md`.
+
+For Notecard API docs and request validation, also connect the [Blues Expert MCP](https://dev.blues.io/tools-and-sdks/generative-ai-tools/blues-expert-mcp/).
+
 ## Unit Tests
 
 ### Dependencies
@@ -165,3 +177,7 @@ From the root directory, run this script:
 ```bash
 ./scripts/run_unit_tests.sh --coverage
 ```
+
+## Hardware Tests
+
+[`test/hardware`](test/hardware) has tests that run the library on a Swan and Notecard, built with note-arduino, with Zephyr (using note-c directly and using note-zephyr) and bare-metal with note-c. See [its README](test/hardware/README.md) for the hardware, software and steps.
