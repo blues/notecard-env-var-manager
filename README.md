@@ -41,7 +41,7 @@ if (ret != NEVM_SUCCESS) {
 }
 ```
 
-This function returns `NEVM_SUCCESS` on success and `NEVM_FAILURE` on failure. It makes an `env.get` request to the Notecard for the specified variables and calls a user-provided callback on each variable:value pair in the response. This callback must have the following signature:
+`vars` must not contain NULL entries, and `numVars` must be greater than 0 (to fetch every variable, see [`NEVM_ENV_VAR_ALL`](#nevm_env_var_all)). This function returns `NEVM_SUCCESS` on success and `NEVM_FAILURE` on failure. It makes an `env.get` request to the Notecard for the specified variables and calls a user-provided callback on each variable:value pair in the response. This callback must have the following signature:
 
 ```c
 typedef void (*envVarCb)(const char *var, const char *val, void *ctx);
@@ -87,7 +87,11 @@ int main(void)
 
 `NotecardEnvVarManager_setEnvVarCb` returns `NEVM_SUCCESS` on success and `NEVM_FAILURE` on failure.
 
-Note that if an environment variable is requested by the user that doesn't exist, nothing for that variable will be returned by the Notecard, and the user's callback won't be called for that variable. Thus, the user doesn't need to worry about their callback being called with the `var` or `val` parameters set to NULL.
+If a requested environment variable doesn't exist, the Notecard doesn't return it, and the callback isn't called for it. If none of the requested variables exist, the callback isn't called at all and `NotecardEnvVarManager_fetch` still returns `NEVM_SUCCESS`.
+
+The callback's `var` and `val` parameters are never NULL. Values are normally strings. If an [`env.template`](https://dev.blues.io/api-reference/notecard-api/env-requests/latest/#env-template) gives a variable a number or boolean type, its value is passed as JSON text, such as `"42"`, `"23.5"` or `"true"`. Values of any other type are skipped.
+
+The callback may call `NotecardEnvVarManager_setEnvVarCb`. The rest of the values from the current fetch still go to the callback that was set when the fetch started, and the new callback is used from the next fetch on. The callback must not free the manager.
 
 ### `NEVM_ENV_VAR_ALL`
 
@@ -101,6 +105,33 @@ if (ret != NEVM_SUCCESS) {
 }
 ```
 
+### Fetching only when something has changed
+
+`NotecardEnvVarManager_fetchIfModified` takes the same arguments as `NotecardEnvVarManager_fetch`, plus an optional `bool *fetched`, but first asks the Notecard (with an [`env.modified`](https://dev.blues.io/api-reference/notecard-api/env-requests/latest/#env-modified) request) when any environment variable last changed. If nothing has changed since this manager's last successful `NotecardEnvVarManager_fetchIfModified`, it returns `NEVM_SUCCESS` without fetching or calling the callback. The first call always fetches.
+
+`fetched` tells you which happened. It's set to `true` only when the call fetched and the fetch succeeded, so the callback received the current values, and to `false` otherwise. Pass `NULL` if you don't need it.
+
+The callback isn't called for a variable that isn't set, so to have a variable that's removed go back to its default, start from the defaults before each call and keep the result only when `fetched` is `true`. In the example below, the callback writes to `pending`, the context pointer it was given:
+
+```c
+// Call periodically. The callback only runs after a change, and then only
+// for the requested variables that exist.
+pending = defaults;
+bool fetched = false;
+int ret = NotecardEnvVarManager_fetchIfModified(manager, vars, numVars, &fetched);
+if (ret != NEVM_SUCCESS) {
+    // Handle failure. The current settings are unchanged.
+} else if (fetched) {
+    settings = pending;
+}
+```
+
+The check covers the whole environment: a change to any variable, including ones not in `vars`, causes a fetch. If you change `vars` between calls, call `NotecardEnvVarManager_fetch` once to pick up the new variables' values. Setting a new callback with `NotecardEnvVarManager_setEnvVarCb` makes the next call fetch.
+
+The Notecard reports the modified time in whole seconds, so a change made in the same second as an earlier one, after that earlier one was fetched, isn't seen until another change is made.
+
+With note-c releases older than v2.2.1, on platforms where `double` is only 32 bits (such as AVR), note-c can't read the modified time exactly. There, `NotecardEnvVarManager_fetchIfModified` behaves like `NotecardEnvVarManager_fetch` and always fetches.
+
 ## Examples
 
 The `non_arduino_examples` directory contains all non-Arduino examples of how to use this library, while `examples` contains solely the Arduino examples. [The Arduino library specification requires that the folder containing Arduino examples specifically be named "examples"](https://arduino.github.io/arduino-cli/0.33/library-specification/#library-examples), hence this separation.
@@ -109,7 +140,7 @@ The `non_arduino_examples` directory contains all non-Arduino examples of how to
 
 ### Dependencies
 
-- [CMake](https://cmake.org/)
+- [CMake](https://cmake.org/) 3.20 or later
 - [Catch2](https://github.com/catchorg/Catch2)
 - [lcov](https://github.com/linux-test-project/lcov) (optional; used for coverage reporting)
 
