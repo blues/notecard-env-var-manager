@@ -161,7 +161,7 @@ if(NEVM_COVERAGE)
         # Zero out the coverage counters from any previous runs.
         COMMAND lcov --zerocounters --directory ${CMAKE_CURRENT_LIST_DIR}
         COMMAND ${CMAKE_CTEST_COMMAND}
-        WORKING_DIRECTORY ${CMAKE_CURENT_BINARY_DIR}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
     )
     # We don't care about coverage for the tests themselves.
     string(APPEND LCOV_EXCLUDE "--exclude '*/test/*' ")
